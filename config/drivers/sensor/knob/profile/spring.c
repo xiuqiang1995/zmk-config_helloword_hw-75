@@ -44,9 +44,11 @@ static int knob_spring_enable(const struct device *dev)
 	motor_set_angle_pid(cfg->motor, KNOB_PROFILE_ANGLE_PID);
 #endif /* KNOB_PROFILE_HAS_ANGLE_PID */
 
-	data->center = deg_to_rad(180);
-	data->up = data->center - deg_to_rad(cfg->minimal_movement_deg);
-	data->down = data->center + deg_to_rad(cfg->minimal_movement_deg);
+	data->center = knob_get_position(cfg->knob);
+	data->up = deg_to_rad(cfg->minimal_movement_deg);
+	data->down = data->up * 0.5f;
+	data->value = 0;
+	data->last_report = 0;
 
 	return 0;
 }
@@ -63,14 +65,21 @@ static int knob_spring_tick(const struct device *dev, struct motor_control *mc)
 {
 	const struct knob_spring_config *cfg = dev->config;
 	struct knob_spring_data *data = dev->data;
-	ARG_UNUSED(mc);
 
 	float p = knob_get_position(cfg->knob);
-	if (p < data->up) {
+	while (p - data->center > PI) {
+		data->center += PI2;
+	}
+	while (p - data->center < -PI) {
+		data->center -= PI2;
+	}
+
+	float diff = p - data->center;
+	if (diff < -data->up) {
 		data->value = 1;
-	} else if (p > data->down) {
+	} else if (diff > data->up) {
 		data->value = -1;
-	} else {
+	} else if (fabsf(diff) < data->down) {
 		data->value = 0;
 	}
 
