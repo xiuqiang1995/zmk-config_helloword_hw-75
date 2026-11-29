@@ -75,9 +75,22 @@ static int knob_channel_get(const struct device *dev, enum sensor_channel chan,
 		return -ENOTSUP;
 	}
 
+	/* Consume one queued step per report so fast ticks are never dropped */
+	unsigned int key = irq_lock();
+	int32_t d = data->delta;
+	int32_t step = 0;
+	if (d > 0) {
+		step = 1;
+		data->delta = d - 1;
+	} else if (d < 0) {
+		step = -1;
+		data->delta = d + 1;
+	}
+	irq_unlock(key);
+
 	/* Knob is physically mount reversed */
 	val->val1 = 0;
-	val->val2 = -data->delta;
+	val->val2 = -step;
 
 	return 0;
 }
@@ -86,6 +99,10 @@ void knob_set_mode(const struct device *dev, enum knob_mode mode)
 {
 	struct knob_data *data = dev->data;
 	const struct knob_config *config = dev->config;
+
+	unsigned int key = irq_lock();
+	data->delta = 0;
+	irq_unlock(key);
 
 	data->mode = mode;
 
@@ -126,6 +143,11 @@ void knob_set_encoder_report(const struct device *dev, bool report)
 {
 	struct knob_data *data = dev->data;
 	data->encoder_report = report;
+	if (!report) {
+		unsigned int key = irq_lock();
+		data->delta = 0;
+		irq_unlock(key);
+	}
 }
 
 bool knob_get_encoder_report(const struct device *dev)
@@ -187,6 +209,13 @@ static void knob_report_work_handler(struct k_work *work)
 	if (data->handler != NULL) {
 		data->handler(dev, data->trigger);
 	}
+
+	unsigned int key = irq_lock();
+	bool more = data->encoder_report && data->delta != 0;
+	irq_unlock(key);
+	if (more) {
+		k_work_submit(&data->report_work);
+	}
 }
 
 static void knob_thread(void *p1, void *p2, void *p3)
@@ -222,10 +251,13 @@ static void knob_thread(void *p1, void *p2, void *p3)
 
 			motor_tick(config->motor);
 
-			data->delta = 0;
+			int32_t step = 0;
 			if (data->encoder_report &&
-			    knob_profile_report(data->profile, &data->delta) == 0 &&
-			    data->delta != 0) {
+			    knob_profile_report(data->profile, &step) == 0 &&
+			    step != 0) {
+				unsigned int key = irq_lock();
+				data->delta = CLAMP(data->delta + step, -8, 8);
+				irq_unlock(key);
 				k_work_submit(&data->report_work);
 			}
 		}

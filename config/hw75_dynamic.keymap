@@ -12,35 +12,6 @@
 #include <dt-bindings/zmk/mouse.h>
 
 / {
-	macros {
-		space_left: space-left {
-			label = "SPACE_LEFT";
-			compatible = "zmk,behavior-macro";
-			#binding-cells = <0>;
-			bindings = <&macro_press   &kp LCTRL>,
-				   <&macro_tap     &kp LEFT>,
-				   <&macro_release &kp LCTRL>;
-		};
-
-		space_right: space-right {
-			label = "SPACE_RIGHT";
-			compatible = "zmk,behavior-macro";
-			#binding-cells = <0>;
-			bindings = <&macro_press   &kp LCTRL>,
-				   <&macro_tap     &kp RIGHT>,
-				   <&macro_release &kp LCTRL>;
-		};
-	};
-
-	behaviors {
-		switch_spaces: switch-spaces {
-			compatible = "zmk,behavior-sensor-rotate";
-			label = "SWITCH_SPACES";
-			#sensor-binding-cells = <0>;
-			bindings = <&space_left>, <&space_right>;
-		};
-	};
-
 	keymap {
 		compatible = "zmk,keymap-ext", "zmk,keymap";
 
@@ -62,8 +33,8 @@
 			label = "桌面";
 			icon = [EF 85 9E];
 			bindings = <&trans &trans>;
-			sensor-bindings = <&switch_spaces>;
-			profile = <&profile_spring>;
+			sensor-bindings = <&inc_dec_kp LC(LEFT) LC(RIGHT)>;
+			ppr = <8>;
 		};
 
 		arrow_vertical {
